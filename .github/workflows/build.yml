@@ -11,8 +11,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Abrir o zip do projeto
-        run: unzip -q ./*.zip
+      - name: Preparar o projeto
+        run: |
+          for z in ./*.zip; do
+            if [ -e "$z" ]; then
+              echo "Abrindo $z"
+              unzip -qo "$z"
+            fi
+          done
+          SETTINGS=$(find . -name settings.gradle.kts -not -path './.git/*' | head -1)
+          if [ -z "$SETTINGS" ]; then
+            echo "ERRO: nao achei o projeto (settings.gradle.kts)"
+            ls -R | head -50
+            exit 1
+          fi
+          ROOT=$(dirname "$SETTINGS")
+          echo "Projeto encontrado em: $ROOT"
+          echo "ROOT=$ROOT" >> "$GITHUB_ENV"
 
       - uses: actions/setup-java@v4
         with:
@@ -27,10 +42,16 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
       - name: Compilar
-        working-directory: ViktorAI
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: |
+          cd "$ROOT"
+          gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Separar o APK
+        run: |
+          mkdir -p saida
+          cp "$ROOT"/app/build/outputs/apk/debug/*.apk saida/
 
       - uses: actions/upload-artifact@v4
         with:
           name: ViktorAI-apk
-          path: ViktorAI/app/build/outputs/apk/debug/*.apk
+          path: saida/*.apk
